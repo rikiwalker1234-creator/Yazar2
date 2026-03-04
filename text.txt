@@ -1,0 +1,905 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { initializeApp } from "firebase/app";
+import { 
+  getFirestore, collection, doc, addDoc, onSnapshot, 
+  updateDoc, deleteDoc, query, orderBy 
+} from "firebase/firestore";
+import { 
+  getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, 
+  signOut, onAuthStateChanged 
+} from "firebase/auth";
+import { 
+  LayoutDashboard, ShoppingCart, Users, Package, 
+  Wallet, Settings, LogOut, Plus, Search, Trash2, 
+  Edit3, Globe, ChevronDown, ChevronUp, FileText, 
+  TrendingUp, ArrowDownRight, ArrowUpRight
+} from 'lucide-react';
+
+// --- Firebase Configuration ---
+const firebaseConfig = {
+  apiKey: "AIzaSyCt-3WXKVmOB7ctmhEwW7B-5SBiOO9QoXE",
+  authDomain: "yazar-21202.firebaseapp.com",
+  projectId: "yazar-21202",
+  storageBucket: "yazar-21202.firebasestorage.app",
+  messagingSenderId: "335421839388",
+  appId: "1:335421839388:web:377864d04b6a94a6d127d9",
+  measurementId: "G-SEEEXC5WM6"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'nay-n-nay-premium';
+
+// --- Neumorphic UI Components ---
+const bgColor = "bg-[#e0e5ec]";
+const shadowDrop = "shadow-[6px_6px_12px_#b8bcc2,-6px_-6px_12px_#ffffff]";
+const shadowInner = "shadow-[inset_6px_6px_12px_#b8bcc2,inset_-6px_-6px_12px_#ffffff]";
+
+const NeuCard = ({ children, className = "", onClick }) => (
+  <div onClick={onClick} className={`${bgColor} rounded-2xl ${shadowDrop} p-5 ${className}`}>
+    {children}
+  </div>
+);
+
+const NeuButton = ({ children, onClick, className = "", variant = "primary", type = "button" }) => {
+  const base = `px-4 py-3 rounded-xl font-bold transition-all active:shadow-[inset_4px_4px_8px_#b8bcc2,inset_-4px_-4px_8px_#ffffff] flex items-center justify-center gap-2`;
+  const variants = {
+    primary: "bg-indigo-500 text-white shadow-[6px_6px_12px_#b8bcc2,-6px_-6px_12px_#ffffff] hover:bg-indigo-600",
+    secondary: `${bgColor} text-slate-700 ${shadowDrop}`,
+    danger: "bg-red-500 text-white shadow-[6px_6px_12px_#b8bcc2,-6px_-6px_12px_#ffffff] hover:bg-red-600"
+  };
+  return (
+    <button type={type} onClick={onClick} className={`${base} ${variants[variant]} ${className}`}>
+      {children}
+    </button>
+  );
+};
+
+const NeuInput = ({ label, icon: Icon, className="", ...props }) => (
+  <div className={`flex flex-col gap-1 w-full ${className}`}>
+    {label && <label className="text-sm font-bold text-slate-600 ml-1">{label}</label>}
+    <div className="relative">
+      {Icon && <Icon className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5" />}
+      <input 
+        {...props}
+        className={`w-full ${bgColor} rounded-xl px-4 py-3 outline-none text-slate-700 ${shadowInner} ${Icon ? 'pl-10' : ''}`}
+      />
+    </div>
+  </div>
+);
+
+// --- Translations ---
+const dict = {
+  mm: {
+    appTitle: "နေယုလွင် Premium", dashboard: "ပင်မစာမျက်နှာ", sale: "အရောင်း", 
+    purchase: "အဝယ်/ကုန်သည်", customers: "ဝယ်သူများ", reports: "အစီရင်ခံစာ", 
+    expenses: "အသုံးစရိတ်", settings: "ဆက်တင်", login: "ဝင်ရန်", signup: "အကောင့်သစ်ဖွင့်ရန်",
+    email: "အီးမေးလ်", pass: "စကားဝှက်", logout: "ထွက်မည်", add: "အသစ်ထည့်မည်",
+    search: "ရှာဖွေရန်...", save: "သိမ်းမည်", cancel: "မလုပ်တော့ပါ", edit: "ပြင်မည်", delete: "ဖျက်မည်",
+    // Supplier & Purchase
+    step1Supplier: "အဆင့် ၁: ကုန်သည်မှတ်ပုံတင်ရန်", step2Purchase: "အဆင့် ၂: ပစ္စည်းအဝယ်စာရင်းသွင်းရန်",
+    compName: "ကုမ္ပဏီအမည်", phone: "ဖုန်းနံပါတ်", voucher: "ဘောက်ချာနံပါတ်", item: "ပစ္စည်းအမည်",
+    cost: "ဝယ်ဈေး (Cost)", sell: "ရောင်းဈေး (Sell)", qty: "အရေအတွက်", 
+    paid: "ပေးငွေ", unpaid: "ကျန်ငွေ (အကြွေး)", payDebt: "အကြွေးဆပ်မည်", amount: "ပမာဏ",
+    // Sale
+    cart: "ဈေးခြင်းတောင်း", checkout: "ငွေရှင်းမည်", credit: "အကြွေးရောင်းမည်",
+    remark: "မှတ်ချက်", total: "စုစုပေါင်း", unit: "ယူနစ်",
+    // Customer
+    sortHighest: "အကြွေးအများဆုံး", sortOldest: "အကြွေးသက်တမ်းအကြာဆုံး",
+    totalCredit: "စုစုပေါင်း အကြွေး", totalPaid: "စုစုပေါင်း ပေးငွေ",
+    // Reports
+    daily: "နေ့စဉ်", weekly: "အပတ်စဉ်", monthly: "လစဉ်", yearly: "နှစ်စဉ်", grandTotal: "စုစုပေါင်း",
+    netProfit: "အသားတင်အမြတ်", inventoryAsset: "ပစ္စည်းလက်ကျန်တန်ဖိုး", bestSellers: "အရောင်းရဆုံး (Top 10)",
+    debtIn: "ပေးရန်ရှိသော အကြွေး (Supplier)", debtOut: "ရရန်ရှိသော အကြွေး (Customer)",
+    totalSales: "စုစုပေါင်း အရောင်း"
+  },
+  en: {
+    appTitle: "Nay N Nay Premium", dashboard: "Dashboard", sale: "Sale", 
+    purchase: "Purchase", customers: "Customers", reports: "Reports", 
+    expenses: "Expenses", settings: "System", login: "Login", signup: "Sign Up",
+    email: "Email", pass: "Password", logout: "Logout", add: "Add New",
+    search: "Search...", save: "Save", cancel: "Cancel", edit: "Edit", delete: "Delete",
+    step1Supplier: "Step 1: Suppliers", step2Purchase: "Step 2: Purchases",
+    compName: "Company Name", phone: "Phone Number", voucher: "Voucher No.", item: "Item Name",
+    cost: "Cost Price", sell: "Sell Price", qty: "Quantity", 
+    paid: "Paid", unpaid: "Unpaid (Debt)", payDebt: "Pay Debt", amount: "Amount",
+    cart: "Cart", checkout: "Checkout", credit: "Credit Sale",
+    remark: "Remark", total: "Total", unit: "Unit",
+    sortHighest: "Highest Debt", sortOldest: "Oldest Debt",
+    totalCredit: "Total Credit", totalPaid: "Total Paid",
+    daily: "Daily", weekly: "Weekly", monthly: "Monthly", yearly: "Yearly", grandTotal: "Grand Total",
+    netProfit: "Net Profit", inventoryAsset: "Inventory Asset", bestSellers: "Best Sellers (Top 10)",
+    debtIn: "Debt Input (To Pay)", debtOut: "Debt Output (To Receive)",
+    totalSales: "Total Sales"
+  }
+};
+
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [lang, setLang] = useState('mm');
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [isAuthLoading, setIsAuthLoading] = useState(true);
+  
+  const t = dict[lang];
+
+  // Auth State
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [isLogin, setIsLogin] = useState(true);
+
+  // DB States
+  const [suppliers, setSuppliers] = useState([]);
+  const [purchases, setPurchases] = useState([]);
+  const [sales, setSales] = useState([]);
+  const [customers, setCustomers] = useState([]);
+  const [expenses, setExpenses] = useState([]);
+
+  // Setup Auth Listener
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (u) => {
+      setUser(u);
+      setIsAuthLoading(false);
+    });
+    return unsub;
+  }, []);
+
+  // Fetch Data when user logs in
+  useEffect(() => {
+    if (!user) return;
+    const uid = user.uid;
+
+    const getRef = (colName) => collection(db, 'artifacts', appId, 'users', uid, colName);
+    
+    const unsubs = [
+      onSnapshot(getRef('suppliers'), snap => setSuppliers(snap.docs.map(d => ({id: d.id, ...d.data()})))),
+      onSnapshot(getRef('purchases'), snap => setPurchases(snap.docs.map(d => ({id: d.id, ...d.data()})))),
+      onSnapshot(getRef('sales'), snap => setSales(snap.docs.map(d => ({id: d.id, ...d.data()})))),
+      onSnapshot(getRef('customers'), snap => setCustomers(snap.docs.map(d => ({id: d.id, ...d.data()})))),
+      onSnapshot(getRef('expenses'), snap => setExpenses(snap.docs.map(d => ({id: d.id, ...d.data()}))))
+    ];
+
+    return () => unsubs.forEach(unsub => unsub());
+  }, [user]);
+
+  // Auth Handlers
+  const handleAuth = async (e) => {
+    e.preventDefault();
+    try {
+      if (isLogin) await signInWithEmailAndPassword(auth, email, password);
+      else await createUserWithEmailAndPassword(auth, email, password);
+    } catch (err) { alert(err.message); }
+  };
+
+  const formatCur = (num) => Number(num || 0).toLocaleString() + " K";
+
+  // --- SUB COMPONENTS FOR SECTIONS ---
+
+  // 1. PURCHASE & SUPPLIER SECTION
+  const PurchaseSection = () => {
+    const [view, setView] = useState('list'); // list, addSup, addPur, pay
+    const [search, setSearch] = useState('');
+    
+    // Form States
+    const [supName, setSupName] = useState('');
+    const [phones, setPhones] = useState(['']);
+    
+    const [purForm, setPurForm] = useState({ supplierId: '', voucher: '', item: '', cost: '', sell: '', qty: '', paid: '' });
+    const [payForm, setPayForm] = useState({ purchaseId: '', amount: '' });
+
+    const handleAddSupplier = async () => {
+      if(!supName) return;
+      await addDoc(collection(db, 'artifacts', appId, 'users', user.uid, 'suppliers'), {
+        name: supName, phones: phones.filter(p=>p), createdAt: Date.now()
+      });
+      setView('list'); setSupName(''); setPhones(['']);
+    };
+
+    const handleAddPurchase = async () => {
+      const { supplierId, voucher, item, cost, sell, qty, paid } = purForm;
+      if(!supplierId || !item || !qty) return alert("Please fill required fields");
+      
+      const sup = suppliers.find(s => s.id === supplierId);
+      const totalCost = Number(cost) * Number(qty);
+      const unpaid = totalCost - Number(paid);
+
+      await addDoc(collection(db, 'artifacts', appId, 'users', user.uid, 'purchases'), {
+        supplierId, supplierName: sup.name, voucher, item, 
+        cost: Number(cost), sell: Number(sell), 
+        originalQty: Number(qty), currentQty: Number(qty), 
+        paid: Number(paid), unpaid: unpaid > 0 ? unpaid : 0,
+        createdAt: Date.now()
+      });
+      setView('list');
+      setPurForm({ supplierId: '', voucher: '', item: '', cost: '', sell: '', qty: '', paid: '' });
+    };
+
+    const handlePayDebt = async () => {
+      const p = purchases.find(p => p.id === payForm.purchaseId);
+      if(!p || !payForm.amount) return;
+      
+      const payAmt = Number(payForm.amount);
+      const newUnpaid = p.unpaid - payAmt;
+      
+      await updateDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'purchases', p.id), {
+        paid: p.paid + payAmt,
+        unpaid: newUnpaid < 0 ? 0 : newUnpaid
+      });
+      setView('list'); setPayForm({ purchaseId: '', amount: '' });
+    };
+
+    const handleDeletePur = async (id) => {
+      if(window.confirm("Delete this purchase?")) {
+        await deleteDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'purchases', id));
+      }
+    };
+
+    // Sort suppliers alphabetically for dropdown
+    const alphaSuppliers = [...suppliers].sort((a,b) => a.name.localeCompare(b.name));
+    // Sort purchases by unpaid (debt) descending
+    const sortedPurchases = [...purchases].sort((a,b) => b.unpaid - a.unpaid);
+
+    return (
+      <div className="space-y-6 animate-fade-in pb-24">
+        <div className="flex gap-2 mb-4">
+          <NeuButton variant={view==='addSup'?'primary':'secondary'} className="flex-1 text-sm py-2" onClick={()=>setView('addSup')}>{t.step1Supplier}</NeuButton>
+          <NeuButton variant={view==='addPur'?'primary':'secondary'} className="flex-1 text-sm py-2" onClick={()=>setView('addPur')}>{t.step2Purchase}</NeuButton>
+        </div>
+
+        {view === 'addSup' && (
+          <NeuCard className="space-y-4 border-l-4 border-indigo-500">
+            <h3 className="font-bold text-lg">{t.step1Supplier}</h3>
+            <NeuInput label={t.compName} value={supName} onChange={e=>setSupName(e.target.value)} />
+            {phones.map((p, i) => (
+              <NeuInput key={i} label={`${t.phone} ${i+1}`} value={p} onChange={e => {
+                const arr = [...phones]; arr[i] = e.target.value; setPhones(arr);
+              }} />
+            ))}
+            <button className="text-indigo-600 font-bold text-sm underline" onClick={()=>setPhones([...phones, ''])}>+ Add Phone</button>
+            <div className="flex gap-2 pt-2">
+              <NeuButton className="flex-1" onClick={handleAddSupplier}>{t.save}</NeuButton>
+              <NeuButton variant="secondary" onClick={()=>setView('list')}>{t.cancel}</NeuButton>
+            </div>
+          </NeuCard>
+        )}
+
+        {view === 'addPur' && (
+          <NeuCard className="space-y-4 border-l-4 border-emerald-500">
+            <h3 className="font-bold text-lg">{t.step2Purchase}</h3>
+            <select className={`w-full ${bgColor} rounded-xl px-4 py-3 outline-none text-slate-700 ${shadowInner}`}
+              value={purForm.supplierId} onChange={e=>setPurForm({...purForm, supplierId: e.target.value})}>
+              <option value="">-- Select Supplier (A-Z) --</option>
+              {alphaSuppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+            <NeuInput label={t.voucher} value={purForm.voucher} onChange={e=>setPurForm({...purForm, voucher: e.target.value})} />
+            <NeuInput label={t.item} value={purForm.item} onChange={e=>setPurForm({...purForm, item: e.target.value})} />
+            <div className="grid grid-cols-2 gap-3">
+              <NeuInput type="number" label={t.cost} value={purForm.cost} onChange={e=>setPurForm({...purForm, cost: e.target.value})} />
+              <NeuInput type="number" label={t.sell} value={purForm.sell} onChange={e=>setPurForm({...purForm, sell: e.target.value})} />
+              <NeuInput type="number" label={t.qty} value={purForm.qty} onChange={e=>setPurForm({...purForm, qty: e.target.value})} />
+              <NeuInput type="number" label={t.paid} value={purForm.paid} onChange={e=>setPurForm({...purForm, paid: e.target.value})} />
+            </div>
+            <div className="flex gap-2 pt-2">
+              <NeuButton className="flex-1" onClick={handleAddPurchase}>{t.save}</NeuButton>
+              <NeuButton variant="secondary" onClick={()=>setView('list')}>{t.cancel}</NeuButton>
+            </div>
+          </NeuCard>
+        )}
+
+        {view === 'pay' && (
+          <NeuCard className="space-y-4 border-l-4 border-red-500">
+            <h3 className="font-bold text-lg">{t.payDebt}</h3>
+            <select className={`w-full ${bgColor} rounded-xl px-4 py-3 ${shadowInner}`}
+              value={payForm.purchaseId} onChange={e=>setPayForm({...payForm, purchaseId: e.target.value})}>
+              <option value="">-- Select Unpaid Voucher --</option>
+              {sortedPurchases.filter(p=>p.unpaid > 0).map(p => (
+                <option key={p.id} value={p.id}>{p.voucher} - {p.supplierName} (Debt: {formatCur(p.unpaid)})</option>
+              ))}
+            </select>
+            <NeuInput type="number" label={t.amount} value={payForm.amount} onChange={e=>setPayForm({...payForm, amount: e.target.value})} />
+            <div className="flex gap-2 pt-2">
+              <NeuButton className="flex-1" onClick={handlePayDebt}>{t.save}</NeuButton>
+              <NeuButton variant="secondary" onClick={()=>setView('list')}>{t.cancel}</NeuButton>
+            </div>
+          </NeuCard>
+        )}
+
+        {view === 'list' && (
+          <>
+            <NeuInput icon={Search} placeholder={t.search} value={search} onChange={e=>setSearch(e.target.value)} />
+            <div className="flex justify-end">
+              <NeuButton variant="secondary" className="text-xs py-2 px-3 text-red-500" onClick={()=>setView('pay')}>{t.payDebt}</NeuButton>
+            </div>
+            <div className="space-y-4">
+              {sortedPurchases.filter(p => p.item.toLowerCase().includes(search.toLowerCase()) || p.supplierName.toLowerCase().includes(search.toLowerCase())).map(p => (
+                <NeuCard key={p.id} className="relative overflow-hidden">
+                  {p.unpaid > 0 && <div className="absolute top-0 right-0 bg-red-500 text-white text-[10px] px-2 py-1 rounded-bl-xl font-bold">Unpaid: {formatCur(p.unpaid)}</div>}
+                  {p.unpaid <= 0 && <div className="absolute top-0 right-0 bg-emerald-500 text-white text-[10px] px-2 py-1 rounded-bl-xl font-bold">Paid</div>}
+                  
+                  <div className="mt-2 flex justify-between">
+                    <div>
+                      <h4 className="font-bold text-slate-800 text-lg">{p.item}</h4>
+                      <p className="text-xs text-slate-500">{p.supplierName} | V: {p.voucher}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-sm font-bold text-indigo-600">{p.currentQty} Left</p>
+                      <p className="text-xs text-slate-400">Total: {formatCur(p.cost * p.originalQty)}</p>
+                    </div>
+                  </div>
+                  <div className="flex justify-end mt-3 border-t border-slate-300 pt-2 gap-3">
+                     <button onClick={()=>handleDeletePur(p.id)} className="text-red-400 hover:text-red-600"><Trash2 className="w-4 h-4"/></button>
+                  </div>
+                </NeuCard>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    );
+  };
+
+  // 2. SALE SECTION (Multi-Cart)
+  const SaleSection = () => {
+    const [search, setSearch] = useState('');
+    const [cart, setCart] = useState([]);
+    const [saleForm, setSaleForm] = useState({ customerId: '', remark: '', isCredit: false, paidAmount: '' });
+    
+    // Inventory items (Purchases with qty > 0)
+    const availableItems = purchases.filter(p => p.currentQty > 0);
+
+    const addToCart = (item) => {
+      const existing = cart.find(c => c.purchaseId === item.id);
+      if (existing) {
+        if(existing.saleQty < item.currentQty) {
+          setCart(cart.map(c => c.purchaseId === item.id ? {...c, saleQty: c.saleQty + 1} : c));
+        } else alert("Not enough stock!");
+      } else {
+        setCart([...cart, { purchaseId: item.id, name: item.item, cost: item.cost, sell: item.sell, saleQty: 1, maxQty: item.currentQty }]);
+      }
+    };
+
+    const cartTotal = cart.reduce((acc, c) => acc + (c.sell * c.saleQty), 0);
+
+    const handleCheckout = async () => {
+      if(cart.length === 0) return;
+      
+      const vCode = `NNN-${Date.now().toString().slice(-5)}`;
+      let cName = "Walk-in Customer";
+      if(saleForm.customerId) {
+        cName = customers.find(c => c.id === saleForm.customerId)?.name || cName;
+      }
+
+      const paid = saleForm.isCredit ? Number(saleForm.paidAmount || 0) : cartTotal;
+      const credit = cartTotal - paid;
+
+      const saleData = {
+        voucher: vCode,
+        customerId: saleForm.customerId,
+        customerName: cName,
+        remark: saleForm.remark,
+        items: cart,
+        totalAmount: cartTotal,
+        paid, credit,
+        createdAt: Date.now()
+      };
+
+      // 1. Save Sale
+      await addDoc(collection(db, 'artifacts', appId, 'users', user.uid, 'sales'), saleData);
+
+      // 2. Deduct Inventory
+      for (const cartItem of cart) {
+        const newQty = cartItem.maxQty - cartItem.saleQty;
+        await updateDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'purchases', cartItem.purchaseId), {
+          currentQty: newQty
+        });
+      }
+
+      setCart([]); setSaleForm({ customerId: '', remark: '', isCredit: false, paidAmount: '' });
+      alert("Checkout Successful! Voucher: " + vCode);
+    };
+
+    const handleDeleteSale = async (s) => {
+      if(window.confirm("Delete Sale & Restore Inventory?")) {
+        // Restore inventory
+        for (const item of s.items) {
+           const pDoc = purchases.find(p => p.id === item.purchaseId);
+           if(pDoc) {
+             await updateDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'purchases', pDoc.id), {
+               currentQty: pDoc.currentQty + item.saleQty
+             });
+           }
+        }
+        await deleteDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'sales', s.id));
+      }
+    };
+
+    return (
+      <div className="space-y-6 animate-fade-in pb-32">
+        <NeuInput icon={Search} placeholder={t.search + " Inventory"} value={search} onChange={e=>setSearch(e.target.value)} />
+        
+        {/* Inventory List */}
+        <div className="grid grid-cols-2 gap-4 max-h-[40vh] overflow-y-auto p-1">
+          {availableItems.filter(i => i.item.toLowerCase().includes(search.toLowerCase())).map(item => (
+            <NeuCard key={item.id} className="p-3 cursor-pointer hover:scale-105 transition-transform" onClick={() => addToCart(item)}>
+              <p className="font-bold text-slate-700 text-sm truncate">{item.item}</p>
+              <div className="flex justify-between items-end mt-2">
+                <span className="text-indigo-600 font-bold text-sm">{formatCur(item.sell)}</span>
+                <span className="text-[10px] bg-indigo-100 text-indigo-700 px-2 py-1 rounded-full">{item.currentQty} Left</span>
+              </div>
+            </NeuCard>
+          ))}
+        </div>
+
+        {/* Sale History Preview */}
+        {cart.length === 0 && (
+          <div className="mt-8">
+            <h3 className="font-bold text-slate-500 mb-3">Recent Sales</h3>
+            <div className="space-y-3">
+              {sales.sort((a,b)=>b.createdAt - a.createdAt).slice(0,5).map(s => (
+                <NeuCard key={s.id} className="p-4 border-l-4 border-emerald-500 flex justify-between items-center">
+                   <div>
+                     <p className="font-bold text-sm">{s.voucher} <span className="text-xs font-normal text-slate-500">| {s.customerName}</span></p>
+                     <p className="text-xs text-slate-400">{new Date(s.createdAt).toLocaleDateString()}</p>
+                   </div>
+                   <div className="text-right flex items-center gap-3">
+                     <div>
+                       <p className="font-bold text-emerald-600">{formatCur(s.totalAmount)}</p>
+                       {s.credit > 0 && <p className="text-[10px] text-red-500">Credit: {formatCur(s.credit)}</p>}
+                     </div>
+                     <button onClick={()=>handleDeleteSale(s)} className="p-2 text-red-400"><Trash2 className="w-4 h-4"/></button>
+                   </div>
+                </NeuCard>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Sticky Cart */}
+        {cart.length > 0 && (
+          <div className="fixed bottom-20 left-4 right-4 z-40">
+            <NeuCard className="border-2 border-indigo-400 shadow-2xl">
+               <div className="flex justify-between items-center mb-2 border-b border-slate-300 pb-2">
+                 <h3 className="font-bold text-indigo-600">{t.cart} ({cart.length})</h3>
+                 <span className="font-black text-lg">{formatCur(cartTotal)}</span>
+               </div>
+               
+               <div className="max-h-24 overflow-y-auto mb-3 space-y-1">
+                 {cart.map((c, i) => (
+                   <div key={i} className="flex justify-between text-xs items-center">
+                     <span>{c.name}</span>
+                     <div className="flex items-center gap-2">
+                       <span>{formatCur(c.sell)} x {c.saleQty}</span>
+                       <button onClick={()=>setCart(cart.filter((_,idx)=>idx!==i))} className="text-red-500 font-bold">X</button>
+                     </div>
+                   </div>
+                 ))}
+               </div>
+
+               <div className="space-y-2 mt-2">
+                  <select className={`w-full text-sm py-2 px-3 rounded-lg ${bgColor} ${shadowInner} outline-none`}
+                    value={saleForm.customerId} onChange={e=>setSaleForm({...saleForm, customerId: e.target.value})}>
+                    <option value="">-- Select Customer --</option>
+                    {customers.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                  <input placeholder={t.remark} className={`w-full text-sm py-2 px-3 rounded-lg ${bgColor} ${shadowInner} outline-none`}
+                    value={saleForm.remark} onChange={e=>setSaleForm({...saleForm, remark: e.target.value})} />
+                  
+                  <div className="flex items-center gap-2 pt-1">
+                     <input type="checkbox" id="credit" checked={saleForm.isCredit} onChange={()=>setSaleForm({...saleForm, isCredit: !saleForm.isCredit})}/>
+                     <label htmlFor="credit" className="text-sm font-bold text-slate-600">{t.credit}</label>
+                     {saleForm.isCredit && (
+                       <input type="number" placeholder={t.paid} className={`flex-1 text-sm py-1 px-2 rounded-lg ${bgColor} ${shadowInner} outline-none`}
+                         value={saleForm.paidAmount} onChange={e=>setSaleForm({...saleForm, paidAmount: e.target.value})} />
+                     )}
+                  </div>
+
+                  <NeuButton className="w-full mt-2" onClick={handleCheckout}>{t.checkout}</NeuButton>
+               </div>
+            </NeuCard>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  // 3. CUSTOMER SECTION
+  const CustomerSection = () => {
+    const [name, setName] = useState('');
+    const [search, setSearch] = useState('');
+    const [sortRule, setSortRule] = useState('highest'); // highest, oldest
+    const [selectedCustomer, setSelectedCustomer] = useState(null);
+
+    const handleAdd = async () => {
+      if(!name) return;
+      await addDoc(collection(db, 'artifacts', appId, 'users', user.uid, 'customers'), { name, createdAt: Date.now() });
+      setName('');
+    };
+
+    const handleDelete = async (id) => {
+       if(window.confirm("Delete Customer?")) await deleteDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'customers', id));
+    };
+
+    // Calculate Debt per customer
+    const customersWithDebt = customers.map(c => {
+      const cSales = sales.filter(s => s.customerId === c.id);
+      const totalCredit = cSales.reduce((acc, s) => acc + (s.credit || 0), 0);
+      const totalPaid = cSales.reduce((acc, s) => acc + (s.paid || 0), 0);
+      const oldestDebtSale = cSales.filter(s=>s.credit > 0).sort((a,b)=>a.createdAt - b.createdAt)[0];
+      return { ...c, totalCredit, totalPaid, oldestDebtDate: oldestDebtSale ? oldestDebtSale.createdAt : Date.now() };
+    });
+
+    const sortedCustomers = customersWithDebt.filter(c=>c.name.toLowerCase().includes(search.toLowerCase())).sort((a,b) => {
+      if(sortRule === 'highest') return b.totalCredit - a.totalCredit;
+      return a.oldestDebtDate - b.oldestDebtDate;
+    });
+
+    // Customer Detail View
+    if (selectedCustomer) {
+      const cSales = sales.filter(s => s.customerId === selectedCustomer.id).sort((a,b)=>b.createdAt-a.createdAt);
+      
+      const handlePaySaleDebt = async (sale) => {
+         const payAmt = prompt(`Amount to pay for Voucher ${sale.voucher}? (Current Debt: ${sale.credit})`);
+         if(payAmt && Number(payAmt) > 0) {
+            const newCredit = sale.credit - Number(payAmt);
+            await updateDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'sales', sale.id), {
+               paid: sale.paid + Number(payAmt),
+               credit: newCredit < 0 ? 0 : newCredit
+            });
+         }
+      };
+
+      return (
+        <div className="space-y-6 animate-fade-in pb-20">
+           <NeuButton variant="secondary" onClick={()=>setSelectedCustomer(null)} className="w-max px-3 py-1 text-sm">Back</NeuButton>
+           <NeuCard className="text-center">
+             <div className="w-16 h-16 bg-indigo-100 text-indigo-600 rounded-full flex items-center justify-center text-2xl font-black mx-auto mb-3 shadow-inner">
+               {selectedCustomer.name[0]}
+             </div>
+             <h2 className="text-2xl font-bold">{selectedCustomer.name}</h2>
+             <div className="flex justify-around mt-4">
+                <div>
+                   <p className="text-xs text-slate-500">{t.totalCredit}</p>
+                   <p className="text-lg font-bold text-red-500">{formatCur(selectedCustomer.totalCredit)}</p>
+                </div>
+                <div>
+                   <p className="text-xs text-slate-500">{t.totalPaid}</p>
+                   <p className="text-lg font-bold text-emerald-500">{formatCur(selectedCustomer.totalPaid)}</p>
+                </div>
+             </div>
+           </NeuCard>
+
+           <h3 className="font-bold text-slate-700 mt-6">Sales History</h3>
+           <div className="space-y-4">
+             {cSales.map(s => (
+               <NeuCard key={s.id} className="relative overflow-hidden p-4">
+                 <div className="flex justify-between items-center mb-2 border-b border-slate-300 pb-2">
+                    <span className="font-bold text-sm">{s.voucher}</span>
+                    <span className="text-xs text-slate-400">{new Date(s.createdAt).toLocaleDateString()}</span>
+                 </div>
+                 <div className="text-sm space-y-1 mb-3">
+                   {s.items.map((item, idx) => (
+                      <div key={idx} className="flex justify-between">
+                         <span>{item.name} x {item.saleQty}</span>
+                         <span>{formatCur(item.sell * item.saleQty)}</span>
+                      </div>
+                   ))}
+                 </div>
+                 <div className="flex justify-between items-end bg-slate-100 p-2 rounded-lg shadow-inner">
+                    <div>
+                      <p className="text-xs font-bold text-emerald-600">Paid: {formatCur(s.paid)}</p>
+                      {s.credit > 0 && <p className="text-xs font-bold text-red-500">Credit: {formatCur(s.credit)}</p>}
+                    </div>
+                    {s.credit > 0 && (
+                      <button onClick={()=>handlePaySaleDebt(s)} className="bg-indigo-500 text-white text-[10px] px-3 py-1 rounded-full shadow-md active:shadow-inner">Pay Debt</button>
+                    )}
+                 </div>
+               </NeuCard>
+             ))}
+           </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-6 animate-fade-in pb-20">
+        <div className="flex gap-2">
+          <NeuInput placeholder="Customer Name" value={name} onChange={e=>setName(e.target.value)} />
+          <NeuButton onClick={handleAdd}><Plus/></NeuButton>
+        </div>
+        
+        <div className="flex gap-2">
+          <NeuInput icon={Search} placeholder={t.search} value={search} onChange={e=>setSearch(e.target.value)} className="flex-1" />
+          <select className={`rounded-xl px-2 ${bgColor} ${shadowInner} outline-none text-xs`} 
+            value={sortRule} onChange={e=>setSortRule(e.target.value)}>
+            <option value="highest">{t.sortHighest}</option>
+            <option value="oldest">{t.sortOldest}</option>
+          </select>
+        </div>
+
+        <div className="space-y-4">
+          {sortedCustomers.map(c => (
+            <NeuCard key={c.id} className="flex justify-between items-center cursor-pointer hover:scale-[1.02] transition-transform" onClick={() => setSelectedCustomer(c)}>
+              <div className="flex items-center gap-3">
+                 <div className="w-10 h-10 rounded-full bg-slate-200 shadow-inner flex items-center justify-center font-bold text-slate-500">
+                   {c.name[0]}
+                 </div>
+                 <div>
+                   <h4 className="font-bold text-slate-700">{c.name}</h4>
+                 </div>
+              </div>
+              <div className="text-right flex items-center gap-3">
+                 <div>
+                    <p className="text-[10px] text-slate-400">Credit</p>
+                    <p className={`text-sm font-bold ${c.totalCredit > 0 ? 'text-red-500' : 'text-emerald-500'}`}>
+                      {formatCur(c.totalCredit)}
+                    </p>
+                 </div>
+                 <button onClick={(e)=>{e.stopPropagation(); handleDelete(c.id);}} className="text-red-300 hover:text-red-600"><Trash2 className="w-4 h-4"/></button>
+              </div>
+            </NeuCard>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  // 4. EXPENSE SECTION
+  const ExpenseSection = () => {
+    const [name, setName] = useState('');
+    const [amount, setAmount] = useState('');
+
+    const handleAdd = async () => {
+      if(!name || !amount) return;
+      await addDoc(collection(db, 'artifacts', appId, 'users', user.uid, 'expenses'), {
+        name, amount: Number(amount), createdAt: Date.now()
+      });
+      setName(''); setAmount('');
+    };
+
+    return (
+      <div className="space-y-6 animate-fade-in pb-20">
+        <NeuCard className="space-y-4">
+          <NeuInput label="Expense Name" value={name} onChange={e=>setName(e.target.value)} />
+          <NeuInput type="number" label={t.amount} value={amount} onChange={e=>setAmount(e.target.value)} />
+          <NeuButton className="w-full" onClick={handleAdd}>{t.save}</NeuButton>
+        </NeuCard>
+        <div className="space-y-3">
+          {expenses.sort((a,b)=>b.createdAt - a.createdAt).map(e => (
+            <NeuCard key={e.id} className="flex justify-between items-center py-3">
+              <span className="font-bold text-slate-700">{e.name}</span>
+              <div className="flex gap-4 items-center">
+                 <span className="text-red-500 font-bold">- {formatCur(e.amount)}</span>
+                 <button onClick={async()=>await deleteDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'expenses', e.id))} className="text-slate-400"><Trash2 className="w-4 h-4"/></button>
+              </div>
+            </NeuCard>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  // 5. DASHBOARD / REPORT SECTION
+  const DashboardSection = () => {
+    const [filter, setFilter] = useState('grandTotal'); // daily, weekly, monthly, yearly, grandTotal
+
+    const filteredSales = useMemo(() => {
+      const now = new Date();
+      return sales.filter(s => {
+        if(filter === 'grandTotal') return true;
+        const d = new Date(s.createdAt);
+        if(filter === 'daily') return d.toDateString() === now.toDateString();
+        if(filter === 'monthly') return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+        if(filter === 'yearly') return d.getFullYear() === now.getFullYear();
+        // Weekly approximation
+        if(filter === 'weekly') {
+          const diff = now.getDate() - now.getDay() + (now.getDay() === 0 ? -6 : 1);
+          const startOfWeek = new Date(now.setDate(diff));
+          return d >= startOfWeek;
+        }
+        return true;
+      });
+    }, [sales, filter]);
+
+    const filteredExpenses = useMemo(() => {
+      const now = new Date();
+      return expenses.filter(e => {
+        if(filter === 'grandTotal') return true;
+        const d = new Date(e.createdAt);
+        if(filter === 'daily') return d.toDateString() === now.toDateString();
+        if(filter === 'monthly') return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+        if(filter === 'yearly') return d.getFullYear() === now.getFullYear();
+        if(filter === 'weekly') {
+          const diff = now.getDate() - now.getDay() + (now.getDay() === 0 ? -6 : 1);
+          const startOfWeek = new Date(now.setDate(diff));
+          return d >= startOfWeek;
+        }
+        return true;
+      });
+    }, [expenses, filter]);
+
+    // Math Logic
+    const totalSalesRevenue = filteredSales.reduce((acc, s) => acc + s.totalAmount, 0);
+    const totalExpAmt = filteredExpenses.reduce((acc, e) => acc + e.amount, 0);
+    
+    // Net Profit: (Sell - Cost) * Qty - Expenses
+    const grossProfit = filteredSales.reduce((acc, s) => {
+      const saleProfit = s.items.reduce((pAcc, item) => pAcc + ((item.sell - item.cost) * item.saleQty), 0);
+      return acc + saleProfit;
+    }, 0);
+    const netProfit = grossProfit - totalExpAmt;
+
+    // Inventory Asset (Latest based on remaining qty * cost)
+    const totalAsset = purchases.reduce((acc, p) => acc + (p.cost * p.currentQty), 0);
+
+    // Best Sellers Top 10
+    const bestSellers = useMemo(() => {
+      const counts = {};
+      filteredSales.forEach(s => {
+        s.items.forEach(i => {
+          if(!counts[i.name]) counts[i.name] = 0;
+          counts[i.name] += i.saleQty;
+        });
+      });
+      return Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0, 10);
+    }, [filteredSales]);
+
+    // Debt Lists
+    const debtIn = purchases.filter(p=>p.unpaid > 0).sort((a,b)=>b.unpaid - a.unpaid);
+    const debtOut = sales.filter(s=>s.credit > 0).sort((a,b)=>b.credit - a.credit);
+
+    return (
+      <div className="space-y-6 animate-fade-in pb-24">
+        <div className="flex justify-between items-center bg-slate-100 p-2 rounded-xl shadow-inner overflow-x-auto gap-2 scrollbar-hide">
+          {['daily', 'weekly', 'monthly', 'yearly', 'grandTotal'].map(f => (
+            <button key={f} onClick={()=>setFilter(f)} 
+              className={`px-3 py-1 text-xs font-bold rounded-lg whitespace-nowrap transition-all ${filter===f ? 'bg-indigo-500 text-white shadow-md' : 'text-slate-500'}`}>
+              {t[f]}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
+          <NeuCard className="bg-indigo-50 text-indigo-900 border border-indigo-100">
+             <div className="flex items-center gap-2 mb-2"><TrendingUp className="w-4 h-4"/> <span className="text-xs font-bold">{t.totalSales}</span></div>
+             <p className="text-xl font-black">{formatCur(totalSalesRevenue)}</p>
+          </NeuCard>
+          <NeuCard className="bg-emerald-50 text-emerald-900 border border-emerald-100">
+             <div className="flex items-center gap-2 mb-2"><Wallet className="w-4 h-4"/> <span className="text-xs font-bold">{t.netProfit}</span></div>
+             <p className="text-xl font-black">{formatCur(netProfit)}</p>
+          </NeuCard>
+        </div>
+
+        <NeuCard className="text-center py-6 border-2 border-indigo-100 border-dashed">
+           <p className="text-sm font-bold text-slate-500 mb-1">{t.inventoryAsset}</p>
+           <h2 className="text-3xl font-black text-indigo-600">{formatCur(totalAsset)}</h2>
+        </NeuCard>
+
+        <NeuCard>
+          <h3 className="font-bold text-slate-700 mb-3 flex items-center gap-2"><Package className="w-4 h-4"/> {t.bestSellers}</h3>
+          <div className="space-y-2">
+            {bestSellers.length === 0 && <p className="text-xs text-slate-400">No sales data.</p>}
+            {bestSellers.map((item, i) => (
+               <div key={i} className="flex justify-between text-sm border-b border-slate-200 pb-1">
+                 <span className="font-medium">{i+1}. {item[0]}</span>
+                 <span className="font-bold text-indigo-500">{item[1]} {t.unit}</span>
+               </div>
+            ))}
+          </div>
+        </NeuCard>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+           <NeuCard className="border-l-4 border-red-500">
+              <h3 className="font-bold text-slate-700 text-sm mb-3 flex items-center gap-2"><ArrowDownRight className="w-4 h-4 text-red-500"/> {t.debtIn}</h3>
+              <div className="space-y-2 max-h-40 overflow-y-auto pr-2">
+                 {debtIn.length===0 && <p className="text-xs text-slate-400">Clear!</p>}
+                 {debtIn.map(p => (
+                    <div key={p.id} className="flex justify-between text-xs items-center bg-slate-50 p-2 rounded shadow-inner">
+                       <span className="truncate w-1/2">{p.supplierName}</span>
+                       <span className="font-bold text-red-500">{formatCur(p.unpaid)}</span>
+                    </div>
+                 ))}
+              </div>
+           </NeuCard>
+
+           <NeuCard className="border-l-4 border-emerald-500">
+              <h3 className="font-bold text-slate-700 text-sm mb-3 flex items-center gap-2"><ArrowUpRight className="w-4 h-4 text-emerald-500"/> {t.debtOut}</h3>
+              <div className="space-y-2 max-h-40 overflow-y-auto pr-2">
+                 {debtOut.length===0 && <p className="text-xs text-slate-400">Clear!</p>}
+                 {debtOut.map(s => (
+                    <div key={s.id} className="flex justify-between text-xs items-center bg-slate-50 p-2 rounded shadow-inner">
+                       <span className="truncate w-1/2">{s.customerName}</span>
+                       <span className="font-bold text-emerald-600">{formatCur(s.credit)}</span>
+                    </div>
+                 ))}
+              </div>
+           </NeuCard>
+        </div>
+      </div>
+    );
+  };
+
+  // --- MAIN APP RENDER ---
+
+  if (isAuthLoading) return <div className={`min-h-screen ${bgColor} flex items-center justify-center`}><div className="animate-spin text-indigo-600"><Settings size={40}/></div></div>;
+
+  if (!user) {
+    return (
+      <div className={`min-h-screen ${bgColor} flex flex-col items-center justify-center p-6`}>
+        <NeuCard className="w-full max-w-sm p-8 flex flex-col items-center">
+          <div className="w-20 h-20 bg-indigo-500 rounded-3xl shadow-[6px_6px_12px_#b8bcc2,-6px_-6px_12px_#ffffff] flex items-center justify-center mb-6 text-white rotate-12">
+            <ShoppingCart size={32} />
+          </div>
+          <h1 className="text-2xl font-black text-slate-800 mb-1">{t.appTitle}</h1>
+          <p className="text-xs text-slate-500 mb-8 font-medium">Point of Sale System</p>
+          
+          <form onSubmit={handleAuth} className="w-full space-y-4">
+            <NeuInput type="email" label={t.email} value={email} onChange={e=>setEmail(e.target.value)} required />
+            <NeuInput type="password" label={t.pass} value={password} onChange={e=>setPassword(e.target.value)} required />
+            <NeuButton type="submit" className="w-full mt-4">{isLogin ? t.login : t.signup}</NeuButton>
+          </form>
+          
+          <button onClick={() => setIsLogin(!isLogin)} className="mt-6 text-sm text-indigo-600 font-bold hover:underline">
+            {isLogin ? "Create an account" : "Already have an account?"}
+          </button>
+
+          <button onClick={() => setLang(lang==='mm'?'en':'mm')} className="mt-6 flex items-center gap-2 text-xs text-slate-500">
+             <Globe size={14}/> {lang==='mm'?'English':'မြန်မာ'}
+          </button>
+        </NeuCard>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`min-h-screen ${bgColor} text-slate-800 font-sans selection:bg-indigo-100 md:max-w-md mx-auto relative overflow-hidden shadow-2xl`}>
+      
+      {/* HEADER */}
+      <header className="px-6 pt-6 pb-4 flex justify-between items-center sticky top-0 z-50 bg-opacity-80 backdrop-blur-md">
+        <div>
+           <h1 className="text-xl font-black tracking-tight text-indigo-600">{t.appTitle}</h1>
+           <p className="text-xs font-bold text-slate-500 uppercase">{t[activeTab]}</p>
+        </div>
+        <div className="flex gap-3">
+           <button onClick={() => setLang(lang === 'en' ? 'mm' : 'en')} className={`p-2 rounded-full ${bgColor} ${shadowDrop} text-slate-600`}>
+             <Globe className="w-4 h-4" />
+           </button>
+           <button onClick={() => {if(window.confirm("Logout?")) signOut(auth);}} className={`p-2 rounded-full ${bgColor} ${shadowDrop} text-red-500`}>
+             <LogOut className="w-4 h-4" />
+           </button>
+        </div>
+      </header>
+
+      {/* CONTENT */}
+      <main className="px-6 pt-2 h-[calc(100vh-80px)] overflow-y-auto scrollbar-hide">
+        {activeTab === 'dashboard' && <DashboardSection />}
+        {activeTab === 'sale' && <SaleSection />}
+        {activeTab === 'purchase' && <PurchaseSection />}
+        {activeTab === 'customers' && <CustomerSection />}
+        {activeTab === 'expenses' && <ExpenseSection />}
+      </main>
+
+      {/* BOTTOM NAV */}
+      <nav className={`fixed bottom-0 left-0 right-0 md:max-w-md mx-auto ${bgColor} px-4 py-3 flex justify-between items-center z-50 shadow-[0_-10px_15px_-3px_rgba(0,0,0,0.05)] rounded-t-3xl border-t border-slate-200/50`}>
+        <NavBtn id="dashboard" icon={LayoutDashboard} active={activeTab} set={setActiveTab} />
+        <NavBtn id="sale" icon={ShoppingCart} active={activeTab} set={setActiveTab} />
+        <NavBtn id="purchase" icon={Package} active={activeTab} set={setActiveTab} />
+        <NavBtn id="customers" icon={Users} active={activeTab} set={setActiveTab} />
+        <NavBtn id="expenses" icon={Wallet} active={activeTab} set={setActiveTab} />
+      </nav>
+    </div>
+  );
+}
+
+function NavBtn({ id, icon: Icon, active, set }) {
+  const isActive = active === id;
+  return (
+    <button 
+      onClick={() => set(id)}
+      className={`p-3 rounded-2xl transition-all duration-300 ${isActive ? 'bg-indigo-500 text-white shadow-[inset_4px_4px_8px_rgba(0,0,0,0.2)] -translate-y-2' : `text-slate-400 ${bgColor} ${shadowDrop}`}`}
+    >
+      <Icon className="w-5 h-5" />
+    </button>
+  );
+}
+
+
